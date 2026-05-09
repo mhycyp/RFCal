@@ -18,9 +18,11 @@ temp/
 dist/
 build/
 out/
+release/
 
 # Dependencies
 node_modules/
+.tools/
 venv/
 .venv/
 __pycache__/
