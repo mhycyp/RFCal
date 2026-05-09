@@ -2,12 +2,13 @@ import {
   Copy,
   Download,
   FilePlus2,
+  FolderOpen,
   Plus,
   Save,
   Trash2,
 } from "lucide-react";
-import type { DragEvent } from "react";
-import { useMemo, useState } from "react";
+import type { ChangeEvent, DragEvent } from "react";
+import { useMemo, useRef, useState } from "react";
 import { calculateLink } from "../engine/index.ts";
 import type { LinkInput, LinkStage, StageType } from "../engine/index.ts";
 import { exampleLinkInput, exampleStages } from "../fixtures/exampleLink.ts";
@@ -18,6 +19,16 @@ type StageTemplate = {
   gainDb: number;
   noiseFigureDb?: number;
   outputP1dBDbm?: number;
+};
+
+type RfcalProjectFile = {
+  version: "0.1";
+  projectName: string;
+  savedAt: string;
+  linkInput: LinkInput;
+  stages: LinkStage[];
+  rangeStartStageId?: string;
+  rangeEndStageId?: string;
 };
 
 const stageTemplates: StageTemplate[] = [
@@ -64,11 +75,17 @@ function resolveRangeIndexes(stages: LinkStage[], startStageId?: string, endStag
 }
 
 export function App() {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [projectName, setProjectName] = useState("TRX_1_20");
   const [linkInput, setLinkInput] = useState<LinkInput>(exampleLinkInput);
   const [stages, setStages] = useState<LinkStage[]>(exampleStages);
-  const [selectedStageId, setSelectedStageId] = useState(exampleStages[0]?.id);
-  const [rangeStartStageId, setRangeStartStageId] = useState(exampleStages[0]?.id);
-  const [rangeEndStageId, setRangeEndStageId] = useState(exampleStages.at(-1)?.id);
+  const [selectedStageId, setSelectedStageId] = useState<string | undefined>(exampleStages[0]?.id);
+  const [rangeStartStageId, setRangeStartStageId] = useState<string | undefined>(
+    exampleStages[0]?.id,
+  );
+  const [rangeEndStageId, setRangeEndStageId] = useState<string | undefined>(
+    exampleStages.at(-1)?.id,
+  );
   const [draggedStageId, setDraggedStageId] = useState<string>();
 
   const result = useMemo(() => calculateLink(linkInput, stages), [linkInput, stages]);
@@ -181,24 +198,99 @@ export function App() {
     setDraggedStageId(undefined);
   }
 
+  function createProjectFile(): RfcalProjectFile {
+    return {
+      version: "0.1",
+      projectName,
+      savedAt: new Date().toISOString(),
+      linkInput,
+      stages,
+      rangeStartStageId,
+      rangeEndStageId,
+    };
+  }
+
+  function createNewProject() {
+    setProjectName("Untitled");
+    setLinkInput({ ...exampleLinkInput });
+    setStages([]);
+    setSelectedStageId(undefined);
+    setRangeStartStageId(undefined);
+    setRangeEndStageId(undefined);
+  }
+
+  function saveProject() {
+    const projectFile = createProjectFile();
+    const blob = new Blob([JSON.stringify(projectFile, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = `${projectName || "Untitled"}.rfcal`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function openProject(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) {
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result)) as Partial<RfcalProjectFile>;
+        if (!Array.isArray(parsed.stages) || !parsed.linkInput) {
+          window.alert("This file does not look like an RFCal project.");
+          return;
+        }
+
+        setProjectName(parsed.projectName || file.name.replace(/\.rfcal$/i, ""));
+        setLinkInput(parsed.linkInput);
+        setStages(parsed.stages);
+        setSelectedStageId(parsed.stages[0]?.id);
+        setRangeStartStageId(parsed.rangeStartStageId ?? parsed.stages[0]?.id);
+        setRangeEndStageId(parsed.rangeEndStageId ?? parsed.stages.at(-1)?.id);
+      } catch {
+        window.alert("RFCal could not open this project file.");
+      } finally {
+        event.target.value = "";
+      }
+    };
+    reader.readAsText(file);
+  }
+
   return (
     <main className="appShell">
       <header className="topBar">
         <div>
           <h1>RFCal</h1>
-          <span>TRX_1_20.rfcal</span>
+          <span>{projectName}.rfcal</span>
         </div>
         <nav className="toolbar" aria-label="Project tools">
-          <button title="New project" type="button">
+          <button title="New project" type="button" onClick={createNewProject}>
             <FilePlus2 size={18} />
           </button>
-          <button title="Save" type="button">
+          <button title="Open project" type="button" onClick={() => fileInputRef.current?.click()}>
+            <FolderOpen size={18} />
+          </button>
+          <button title="Save project" type="button" onClick={saveProject}>
             <Save size={18} />
           </button>
           <button title="Export" type="button">
             <Download size={18} />
           </button>
         </nav>
+        <input
+          ref={fileInputRef}
+          accept=".rfcal,application/json"
+          className="fileInput"
+          onChange={openProject}
+          type="file"
+        />
       </header>
 
       <section className="workspace">

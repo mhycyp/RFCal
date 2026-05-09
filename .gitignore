@@ -18,6 +18,7 @@ temp/
 dist/
 build/
 out/
+release/
 
 # Dependencies
 node_modules/

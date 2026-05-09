@@ -80,6 +80,10 @@ button {
   background: #edf4f1;
 }
 
+.fileInput {
+  display: none;
+}
+
 .workspace {
   display: grid;
   grid-template-columns: 230px minmax(680px, 1fr) 330px;
