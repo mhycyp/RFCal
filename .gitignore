@@ -21,6 +21,7 @@ out/
 
 # Dependencies
 node_modules/
+.tools/
 venv/
 .venv/
 __pycache__/
